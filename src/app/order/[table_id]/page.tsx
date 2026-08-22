@@ -158,6 +158,16 @@ export default function OrderPage() {
     });
   }
 
+  function addWaiterSuggestionsToCart(additions: { menu_item_id: string; quantity: number }[]) {
+    setCart((prev) => {
+      const next = { ...prev };
+      for (const a of additions) {
+        next[a.menu_item_id] = (next[a.menu_item_id] ?? 0) + a.quantity;
+      }
+      return next;
+    });
+  }
+
   async function confirmOrder() {
     if (!table || cartLines.length === 0) return;
     setError(null);
@@ -241,7 +251,7 @@ export default function OrderPage() {
           : "🙋 Llamar mesero"}
       </button>
 
-      <VirtualWaiter restaurantId={table.restaurantId} />
+      <VirtualWaiter restaurantId={table.restaurantId} onAddToCart={addWaiterSuggestionsToCart} />
 
       {placedOrders.length > 0 && (
         <div className="mb-6 flex flex-col gap-2">

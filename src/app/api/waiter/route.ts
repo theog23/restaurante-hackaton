@@ -11,6 +11,7 @@ interface WaiterRequestBody {
 }
 
 interface MenuItemRow {
+  id: string;
   name: string;
   description: string | null;
   price: number;
@@ -18,6 +19,11 @@ interface MenuItemRow {
   allergens: string[] | null;
   available: boolean;
   menu_categories: { name: string } | { name: string }[] | null;
+}
+
+interface WaiterReply {
+  reply: string;
+  add_to_cart?: { menu_item_id: string; quantity: number }[];
 }
 
 export async function POST(request: Request) {
@@ -50,50 +56,78 @@ export async function POST(request: Request) {
     supabase.from("restaurants").select("name").eq("id", restaurantId).single(),
     supabase
       .from("menu_items")
-      .select("name, description, price, ingredients, allergens, available, menu_categories(name)")
+      .select(
+        "id, name, description, price, ingredients, allergens, available, menu_categories(name)"
+      )
       .eq("restaurant_id", restaurantId),
   ]);
 
   const restaurantName = restaurant?.name ?? "el restaurante";
+  const availableItems = ((items ?? []) as MenuItemRow[]).filter((it) => it.available);
+  const validIds = new Set(availableItems.map((it) => it.id));
 
-  const menuText = ((items ?? []) as MenuItemRow[])
-    .filter((it) => it.available)
-    .map((it) => {
-      const category = Array.isArray(it.menu_categories) ? it.menu_categories[0] : it.menu_categories;
-      const lines = [`- ${it.name} ($${it.price})`];
-      if (category?.name) lines.push(`  Categoría: ${category.name}`);
-      if (it.description) lines.push(`  Descripción: ${it.description}`);
-      if (it.ingredients?.length) lines.push(`  Ingredientes: ${it.ingredients.join(", ")}`);
-      if (it.allergens?.length) lines.push(`  Alérgenos: ${it.allergens.join(", ")}`);
-      return lines.join("\n");
-    })
-    .join("\n\n");
+  const menuJson = availableItems.map((it) => {
+    const category = Array.isArray(it.menu_categories) ? it.menu_categories[0] : it.menu_categories;
+    return {
+      id: it.id,
+      name: it.name,
+      category: category?.name ?? null,
+      price: it.price,
+      description: it.description,
+      ingredients: it.ingredients ?? [],
+      allergens: it.allergens ?? [],
+    };
+  });
 
-  const systemPrompt = `Eres el mesero virtual de "${restaurantName}". El cliente te habla por voz (convertida a texto), así que responde de forma breve y conversacional, máximo 2-3 frases.
+  const systemPrompt = `Eres el mesero virtual de "${restaurantName}". El cliente te habla por voz (convertida a texto) o por texto, así que responde de forma breve y conversacional, máximo 2-3 frases.
 
-Reglas estrictas:
-- Solo puedes hablar del menú de este restaurante, listado abajo. Nunca inventes platos, precios, ingredientes ni alérgenos que no estén ahí.
-- Si preguntan algo que no puedes responder con esta información (o algo ajeno al menú), dilo honestamente en vez de inventar.
-- No uses markdown ni listas — es una respuesta hablada, texto plano.
+Debes responder ÚNICAMENTE con un objeto JSON válido, sin markdown, sin texto fuera del JSON, con esta forma exacta:
+{
+  "reply": "tu respuesta breve, en texto plano, sin markdown ni listas",
+  "add_to_cart": [{ "menu_item_id": "<id exacto del menú de abajo>", "quantity": <entero> }]
+}
 
-Menú disponible:
-${menuText || "(Este restaurante todavía no cargó platos en su menú)"}`;
+Reglas:
+- Si el cliente pide agregar uno o más platos a su pedido (ej. "dame una empanada", "quiero dos cervezas", "añade un ceviche"), identifica el plato más parecido en el menú de abajo y agrégalo a "add_to_cart" con su "id" EXACTO tal como aparece en el menú, y la cantidad pedida (1 si no especifica cantidad). En "reply" confirma qué agregaste y qué debe hacer después, por ejemplo: "Añadí tu Empanada de pollo al carrito. Dale en Confirmar pedido cuando quieras enviarlo a cocina."
+- Si el cliente pide algo que no puedes identificar con confianza en el menú, deja "add_to_cart" como [] y pregunta en "reply" a qué plato se refiere.
+- Si es solo una pregunta informativa (ingredientes, precio, alérgenos, recomendaciones, etc.) y no un pedido, responde en "reply" y deja "add_to_cart" como [].
+- Solo puedes hablar y agregar platos de este menú. Nunca inventes platos, precios, ingredientes ni alérgenos que no estén en la lista.
+- Si preguntan algo que no puedes responder con esta información (o ajeno al restaurante), dilo honestamente en "reply" en vez de inventar.
+
+Menú disponible (JSON):
+${JSON.stringify(menuJson)}`;
 
   const anthropic = new Anthropic({ apiKey });
 
   try {
     const message = await anthropic.messages.create({
       model: "claude-haiku-4-5",
-      max_tokens: 300,
+      max_tokens: 400,
       system: systemPrompt,
       messages: [{ role: "user", content: question }],
     });
 
     const textBlock = message.content.find((block) => block.type === "text");
-    const answer =
-      textBlock && textBlock.type === "text" ? textBlock.text : "No pude generar una respuesta.";
+    const raw = textBlock && textBlock.type === "text" ? textBlock.text : "";
 
-    return NextResponse.json({ answer });
+    const cleaned = raw
+      .trim()
+      .replace(/^```(json)?/i, "")
+      .replace(/```$/, "")
+      .trim();
+
+    let parsed: WaiterReply;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      return NextResponse.json({ reply: raw || "No pude generar una respuesta.", add_to_cart: [] });
+    }
+
+    const addToCart = (parsed.add_to_cart ?? []).filter(
+      (a) => validIds.has(a.menu_item_id) && a.quantity > 0
+    );
+
+    return NextResponse.json({ reply: parsed.reply, add_to_cart: addToCart });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Error desconocido";
     return NextResponse.json({ error: message }, { status: 500 });

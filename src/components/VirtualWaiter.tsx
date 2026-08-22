@@ -7,8 +7,14 @@ interface ChatMessage {
   text: string;
 }
 
+interface CartAddition {
+  menu_item_id: string;
+  quantity: number;
+}
+
 interface Props {
   restaurantId: string;
+  onAddToCart: (additions: CartAddition[]) => void;
 }
 
 interface SpeechRecognitionResultEvent extends Event {
@@ -30,7 +36,7 @@ interface SpeechRecognitionWindow {
   webkitSpeechRecognition?: new () => SpeechRecognitionLike;
 }
 
-export default function VirtualWaiter({ restaurantId }: Props) {
+export default function VirtualWaiter({ restaurantId, onAddToCart }: Props) {
   const [supported] = useState(() => {
     if (typeof window === "undefined") return false;
     const w = window as unknown as SpeechRecognitionWindow;
@@ -42,6 +48,7 @@ export default function VirtualWaiter({ restaurantId }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const w = window as unknown as SpeechRecognitionWindow;
@@ -71,6 +78,10 @@ export default function VirtualWaiter({ restaurantId }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, loading]);
+
   function startListening() {
     if (!recognitionRef.current) return;
     setError(null);
@@ -92,7 +103,10 @@ export default function VirtualWaiter({ restaurantId }: Props) {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Error al consultar al mesero");
-      setMessages((prev) => [...prev, { role: "assistant", text: json.answer }]);
+      setMessages((prev) => [...prev, { role: "assistant", text: json.reply }]);
+      if (json.add_to_cart?.length > 0) {
+        onAddToCart(json.add_to_cart);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error inesperado");
     } finally {
@@ -140,6 +154,7 @@ export default function VirtualWaiter({ restaurantId }: Props) {
               {m.text}
             </div>
           ))}
+          <div ref={messagesEndRef} />
         </div>
       )}
 
