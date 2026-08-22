@@ -6,10 +6,17 @@ import { formatPrice } from "@/lib/currency";
 
 export const runtime = "nodejs";
 
+interface ChatTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+
 interface WaiterRequestBody {
   restaurantId: string;
-  question: string;
+  messages: ChatTurn[];
 }
+
+const MAX_HISTORY_TURNS = 20;
 
 interface MenuItemRow {
   id: string;
@@ -43,9 +50,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Body inválido" }, { status: 400 });
   }
 
-  const { restaurantId, question } = body;
-  if (!restaurantId || !question?.trim()) {
-    return NextResponse.json({ error: "Falta restaurantId o question" }, { status: 400 });
+  const { restaurantId, messages: history } = body;
+  if (!restaurantId || !Array.isArray(history) || history.length === 0) {
+    return NextResponse.json({ error: "Falta restaurantId o messages" }, { status: 400 });
   }
 
   const supabase = createClient<Database>(
@@ -83,6 +90,8 @@ export async function POST(request: Request) {
 
   const systemPrompt = `Eres el mesero virtual de "${restaurantName}". El cliente te habla por voz (convertida a texto) o por texto, así que responde de forma breve y conversacional, máximo 2-3 frases. Los precios del menú ya están formateados en ${currency}; menciónalos tal como aparecen.
 
+Esta es una conversación de varios turnos: en el historial verás tus respuestas anteriores como texto plano (ya sin el envoltorio JSON). Usa ese historial para entender referencias del cliente como "sí", "el segundo", "ese mismo" o confirmaciones a algo que tú propusiste antes — nunca reinicies la conversación ni saludes de nuevo si ya estaban hablando.
+
 Debes responder ÚNICAMENTE con un objeto JSON válido, sin markdown, sin texto fuera del JSON, con esta forma exacta:
 {
   "reply": "tu respuesta breve, en texto plano, sin markdown ni listas",
@@ -90,8 +99,8 @@ Debes responder ÚNICAMENTE con un objeto JSON válido, sin markdown, sin texto 
 }
 
 Reglas:
-- Si el cliente pide agregar uno o más platos a su pedido (ej. "dame una empanada", "quiero dos cervezas", "añade un ceviche"), identifica el plato más parecido en el menú de abajo y agrégalo a "add_to_cart" con su "id" EXACTO tal como aparece en el menú, y la cantidad pedida (1 si no especifica cantidad). En "reply" confirma qué agregaste y qué debe hacer después, por ejemplo: "Añadí tu Empanada de pollo al carrito. Dale en Confirmar pedido cuando quieras enviarlo a cocina."
-- Si el cliente pide algo que no puedes identificar con confianza en el menú, deja "add_to_cart" como [] y pregunta en "reply" a qué plato se refiere.
+- Si el cliente pide agregar uno o más platos a su pedido (ej. "dame una empanada", "quiero dos cervezas", "añade un ceviche", o confirma con "sí"/"dale"/"agrégalo" algo que TÚ propusiste en tu mensaje anterior), identifica el plato más parecido en el menú de abajo y agrégalo a "add_to_cart" con su "id" EXACTO tal como aparece en el menú, y la cantidad pedida (1 si no especifica cantidad). En "reply" confirma qué agregaste y qué debe hacer después, por ejemplo: "Añadí tu Empanada de pollo al carrito. Dale en Confirmar pedido cuando quieras enviarlo a cocina."
+- Si el cliente pide algo que no puedes identificar con confianza en el menú (o dice "sí" sin que hayas propuesto nada concreto antes), deja "add_to_cart" como [] y pregunta en "reply" a qué plato se refiere.
 - Si es solo una pregunta informativa (ingredientes, precio, alérgenos, recomendaciones, etc.) y no un pedido, responde en "reply" y deja "add_to_cart" como [].
 - Solo puedes hablar y agregar platos de este menú. Nunca inventes platos, precios, ingredientes ni alérgenos que no estén en la lista.
 - Si preguntan algo que no puedes responder con esta información (o ajeno al restaurante), dilo honestamente en "reply" en vez de inventar.
@@ -101,12 +110,17 @@ ${JSON.stringify(menuJson)}`;
 
   const anthropic = new Anthropic({ apiKey });
 
+  const anthropicMessages = history.slice(-MAX_HISTORY_TURNS).map((turn) => ({
+    role: turn.role,
+    content: turn.text,
+  }));
+
   try {
     const message = await anthropic.messages.create({
       model: "claude-haiku-4-5",
       max_tokens: 400,
       system: systemPrompt,
-      messages: [{ role: "user", content: question }],
+      messages: anthropicMessages,
     });
 
     const textBlock = message.content.find((block) => block.type === "text");

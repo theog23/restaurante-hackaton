@@ -92,14 +92,15 @@ export default function VirtualWaiter({ restaurantId, onAddToCart }: Props) {
   async function askWaiter(question: string) {
     const trimmed = question.trim();
     if (!trimmed) return;
-    setMessages((prev) => [...prev, { role: "user", text: trimmed }]);
+    const historyWithQuestion = [...messages, { role: "user" as const, text: trimmed }];
+    setMessages(historyWithQuestion);
     setLoading(true);
     setError(null);
     try {
       const res = await fetch("/api/waiter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ restaurantId, question: trimmed }),
+        body: JSON.stringify({ restaurantId, messages: historyWithQuestion }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Error al consultar al mesero");
