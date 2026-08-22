@@ -7,14 +7,91 @@ import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer
 import type { TableShape } from "@/components/TopDownEditor";
 
 const SCALE = 1 / 10; // 0-100 plan units -> ~0-10 meters
+const CHAIR_COLOR = "#52525b";
+const CHAIR_OFFSET = 0.28; // gap between table edge and chair, in scaled world units
 
 interface Props {
   perimeter: [number, number][];
   tables: TableShape[];
   selectedIds: string[];
+  wallColor?: string;
+  floorColor?: string;
+  tableColor?: string;
 }
 
-export default function Scene3D({ perimeter, tables, selectedIds }: Props) {
+function createChairMesh(color: string): THREE.Group {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color });
+  const seatSize = 0.32;
+  const seatY = 0.4;
+
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(seatSize, 0.05, seatSize), mat);
+  seat.position.y = seatY;
+  group.add(seat);
+
+  // Backrest sits at local +z; combined with Object3D.lookAt() (which faces -z at
+  // the target) this makes the chair automatically face whatever it looks at.
+  const back = new THREE.Mesh(new THREE.BoxGeometry(seatSize, 0.36, 0.05), mat);
+  back.position.set(0, seatY + 0.18, seatSize / 2 - 0.025);
+  group.add(back);
+
+  const legGeo = new THREE.BoxGeometry(0.04, seatY, 0.04);
+  const legOffset = seatSize / 2 - 0.03;
+  for (const [lx, lz] of [
+    [legOffset, legOffset],
+    [-legOffset, legOffset],
+    [legOffset, -legOffset],
+    [-legOffset, -legOffset],
+  ]) {
+    const leg = new THREE.Mesh(legGeo, mat);
+    leg.position.set(lx, seatY / 2, lz);
+    group.add(leg);
+  }
+
+  return group;
+}
+
+function rectChairPositions(width: number, depth: number, seats: number, offset: number) {
+  const w = width + offset * 2;
+  const d = depth + offset * 2;
+  const perim = 2 * (w + d);
+  const points: { x: number; z: number }[] = [];
+  for (let i = 0; i < seats; i++) {
+    let dist = (perim * i) / seats;
+    if (dist <= w) {
+      points.push({ x: -w / 2 + dist, z: -d / 2 });
+    } else if (dist <= w + d) {
+      dist -= w;
+      points.push({ x: w / 2, z: -d / 2 + dist });
+    } else if (dist <= 2 * w + d) {
+      dist -= w + d;
+      points.push({ x: w / 2 - dist, z: d / 2 });
+    } else {
+      dist -= 2 * w + d;
+      points.push({ x: -w / 2, z: d / 2 - dist });
+    }
+  }
+  return points;
+}
+
+function circleChairPositions(radius: number, seats: number, offset: number) {
+  const r = radius + offset;
+  const points: { x: number; z: number }[] = [];
+  for (let i = 0; i < seats; i++) {
+    const angle = (i / seats) * Math.PI * 2;
+    points.push({ x: r * Math.sin(angle), z: r * Math.cos(angle) });
+  }
+  return points;
+}
+
+export default function Scene3D({
+  perimeter,
+  tables,
+  selectedIds,
+  wallColor = "#a1a1aa",
+  floorColor = "#e4e4e7",
+  tableColor = "#6366f1",
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef<{
     scene: THREE.Scene;
@@ -113,7 +190,7 @@ export default function Scene3D({ perimeter, tables, selectedIds }: Props) {
     };
   }, []);
 
-  // Update floor/walls when perimeter changes
+  // Update floor/walls when perimeter or colors change
   useEffect(() => {
     const s = stateRef.current;
     if (!s) return;
@@ -126,7 +203,7 @@ export default function Scene3D({ perimeter, tables, selectedIds }: Props) {
     );
 
     const floorGeo = new THREE.ShapeGeometry(shape);
-    const floorMat = new THREE.MeshStandardMaterial({ color: "#e4e4e7", side: THREE.DoubleSide });
+    const floorMat = new THREE.MeshStandardMaterial({ color: floorColor, side: THREE.DoubleSide });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = Math.PI / 2;
     s.floorGroup.add(floor);
@@ -138,16 +215,16 @@ export default function Scene3D({ perimeter, tables, selectedIds }: Props) {
       const b = points[(i + 1) % points.length];
       const length = a.distanceTo(b);
       const wallGeo = new THREE.BoxGeometry(length, wallHeight, 0.08);
-      const wallMat = new THREE.MeshStandardMaterial({ color: "#a1a1aa" });
+      const wallMat = new THREE.MeshStandardMaterial({ color: wallColor });
       const wall = new THREE.Mesh(wallGeo, wallMat);
       const mid = a.clone().add(b).multiplyScalar(0.5);
       wall.position.set(mid.x, wallHeight / 2, mid.z);
       wall.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
       s.floorGroup.add(wall);
     }
-  }, [perimeter]);
+  }, [perimeter, wallColor, floorColor]);
 
-  // Update tables when they change
+  // Update tables (+ chairs) when they or the palette change
   useEffect(() => {
     const s = stateRef.current;
     if (!s) return;
@@ -155,19 +232,32 @@ export default function Scene3D({ perimeter, tables, selectedIds }: Props) {
 
     for (const t of tables) {
       const isSelected = selectedIds.includes(t.id);
-      const color = isSelected ? "#18181b" : "#6366f1";
+      const color = isSelected ? "#18181b" : tableColor;
       const mat = new THREE.MeshStandardMaterial({ color });
       const tableHeight = 0.75;
 
       let mesh: THREE.Mesh;
+      const seats = Math.min(Math.max(Math.round(t.seats || 2), 1), 10);
+
       if (t.shape === "circle") {
         const radius = (Math.min(t.width, t.height) * SCALE) / 2;
         mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, tableHeight, 24), mat);
+        for (const p of circleChairPositions(radius, seats, CHAIR_OFFSET)) {
+          const chair = createChairMesh(CHAIR_COLOR);
+          chair.position.set(p.x, 0, p.z);
+          chair.lookAt(0, 0, 0);
+          mesh.add(chair);
+        }
       } else {
-        mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(t.width * SCALE, tableHeight, t.height * SCALE),
-          mat
-        );
+        const fullW = t.width * SCALE;
+        const fullD = t.height * SCALE;
+        mesh = new THREE.Mesh(new THREE.BoxGeometry(fullW, tableHeight, fullD), mat);
+        for (const p of rectChairPositions(fullW, fullD, seats, CHAIR_OFFSET)) {
+          const chair = createChairMesh(CHAIR_COLOR);
+          chair.position.set(p.x, 0, p.z);
+          chair.lookAt(0, 0, 0);
+          mesh.add(chair);
+        }
       }
       mesh.position.set(t.pos_x * SCALE, tableHeight / 2, t.pos_y * SCALE);
       mesh.rotation.y = -(t.rotation * Math.PI) / 180;
@@ -186,7 +276,7 @@ export default function Scene3D({ perimeter, tables, selectedIds }: Props) {
       label.position.set(0, tableHeight / 2 + 0.35, 0);
       mesh.add(label);
     }
-  }, [tables, selectedIds]);
+  }, [tables, selectedIds, tableColor]);
 
   return <div ref={containerRef} className="h-full w-full rounded-lg" />;
 }

@@ -203,6 +203,7 @@ export type Database = {
           address: string | null
           created_at: string
           currency: string
+          floor_color: string
           id: string
           menu_theme: Json | null
           menu_theme_draft: Json | null
@@ -210,13 +211,16 @@ export type Database = {
           owner_id: string
           perimeter: Json | null
           scan_meta: Json | null
+          table_color: string
           updated_at: string
+          wall_color: string
         }
         Insert: {
           about?: string | null
           address?: string | null
           created_at?: string
           currency?: string
+          floor_color?: string
           id?: string
           menu_theme?: Json | null
           menu_theme_draft?: Json | null
@@ -224,13 +228,16 @@ export type Database = {
           owner_id: string
           perimeter?: Json | null
           scan_meta?: Json | null
+          table_color?: string
           updated_at?: string
+          wall_color?: string
         }
         Update: {
           about?: string | null
           address?: string | null
           created_at?: string
           currency?: string
+          floor_color?: string
           id?: string
           menu_theme?: Json | null
           menu_theme_draft?: Json | null
@@ -238,7 +245,9 @@ export type Database = {
           owner_id?: string
           perimeter?: Json | null
           scan_meta?: Json | null
+          table_color?: string
           updated_at?: string
+          wall_color?: string
         }
         Relationships: []
       }

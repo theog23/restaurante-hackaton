@@ -11,6 +11,7 @@ export interface TableShape {
   height: number;
   shape: "rect" | "circle";
   rotation: number;
+  seats: number;
 }
 
 interface Props {

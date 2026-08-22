@@ -35,6 +35,9 @@ export default function EditorPage() {
 
   const [restaurantName, setRestaurantName] = useState("");
   const [perimeter, setPerimeter] = useState<[number, number][]>(DEFAULT_PERIMETER);
+  const [wallColor, setWallColor] = useState("#a1a1aa");
+  const [floorColor, setFloorColor] = useState("#e4e4e7");
+  const [tableColor, setTableColor] = useState("#6366f1");
   const [tables, setTables] = useState<TableDraft[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [fetching, setFetching] = useState(true);
@@ -54,7 +57,7 @@ export default function EditorPage() {
     async function load() {
       const { data: restaurant } = await supabase
         .from("restaurants")
-        .select("name, perimeter")
+        .select("name, perimeter, wall_color, floor_color, table_color")
         .eq("id", restaurantId)
         .single();
 
@@ -64,6 +67,9 @@ export default function EditorPage() {
         if (Array.isArray(p) && p.length >= 3) {
           setPerimeter(p);
         }
+        setWallColor(restaurant.wall_color);
+        setFloorColor(restaurant.floor_color);
+        setTableColor(restaurant.table_color);
       }
 
       const { data: tableRows } = await supabase
@@ -92,6 +98,22 @@ export default function EditorPage() {
 
     load();
   }, [session, restaurantId]);
+
+  async function handleColorChange(
+    field: "wall_color" | "floor_color" | "table_color",
+    value: string
+  ) {
+    if (field === "wall_color") {
+      setWallColor(value);
+      await supabase.from("restaurants").update({ wall_color: value }).eq("id", restaurantId);
+    } else if (field === "floor_color") {
+      setFloorColor(value);
+      await supabase.from("restaurants").update({ floor_color: value }).eq("id", restaurantId);
+    } else {
+      setTableColor(value);
+      await supabase.from("restaurants").update({ table_color: value }).eq("id", restaurantId);
+    }
+  }
 
   function handleMove(id: string, pos_x: number, pos_y: number) {
     setSaved(false);
@@ -262,7 +284,14 @@ export default function EditorPage() {
         <div>
           <p className="mb-2 text-sm font-medium text-zinc-700">Vista 3D</p>
           <div className="aspect-square w-full overflow-hidden rounded-lg border border-zinc-200">
-            <Scene3D perimeter={perimeter} tables={tables} selectedIds={selectedIds} />
+            <Scene3D
+              perimeter={perimeter}
+              tables={tables}
+              selectedIds={selectedIds}
+              wallColor={wallColor}
+              floorColor={floorColor}
+              tableColor={tableColor}
+            />
           </div>
         </div>
 
@@ -273,6 +302,41 @@ export default function EditorPage() {
           >
             + Agregar mesa
           </button>
+
+          <div className="rounded-lg border border-zinc-200 bg-white p-3">
+            <p className="mb-2 text-xs font-medium text-zinc-700">
+              Colores del local (estimados por IA al escanear — ajústalos si hace falta)
+            </p>
+            <div className="flex flex-col gap-2">
+              <label className="flex items-center justify-between text-xs text-zinc-600">
+                Paredes
+                <input
+                  type="color"
+                  value={wallColor}
+                  onChange={(e) => handleColorChange("wall_color", e.target.value)}
+                  className="h-6 w-10 cursor-pointer rounded border border-zinc-300"
+                />
+              </label>
+              <label className="flex items-center justify-between text-xs text-zinc-600">
+                Piso
+                <input
+                  type="color"
+                  value={floorColor}
+                  onChange={(e) => handleColorChange("floor_color", e.target.value)}
+                  className="h-6 w-10 cursor-pointer rounded border border-zinc-300"
+                />
+              </label>
+              <label className="flex items-center justify-between text-xs text-zinc-600">
+                Mesas
+                <input
+                  type="color"
+                  value={tableColor}
+                  onChange={(e) => handleColorChange("table_color", e.target.value)}
+                  className="h-6 w-10 cursor-pointer rounded border border-zinc-300"
+                />
+              </label>
+            </div>
+          </div>
 
           {selected ? (
             <div className="flex flex-col gap-3 rounded-lg border border-zinc-200 bg-white p-4">

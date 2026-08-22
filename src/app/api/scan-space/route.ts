@@ -11,6 +11,9 @@ Analiza todas las fotos en conjunto (son del mismo local, distintos ángulos) y 
   "tables": [
     { "label": "Mesa 1", "x": number, "y": number, "width": number, "height": number, "shape": "rect" | "circle", "seats": number }
   ],
+  "wall_color": "#rrggbb",
+  "floor_color": "#rrggbb",
+  "table_color": "#rrggbb",
   "notes": "string breve explicando supuestos o incertidumbre"
 }
 
@@ -18,6 +21,7 @@ Reglas:
 - Usa un sistema de coordenadas top-down (vista de planta) en un rango de 0 a 100 para x e y.
 - "perimeter" es una lista ordenada de puntos (mínimo 4) que forman el contorno aproximado del salón principal visible en las fotos.
 - Cada elemento de "tables" es una mesa o zona de mesas que puedas identificar. width/height están en las mismas unidades 0-100.
+- "wall_color", "floor_color" y "table_color" son tu MEJOR ESTIMACIÓN del color dominante real de las paredes, el piso y las mesas tal como se ven en las fotos (formato hexadecimal). Si varían entre fotos o no son claramente visibles, usa un color neutro razonable en vez de inventar algo llamativo.
 - Esto es una ESTIMACIÓN visual, no una medición exacta. Si no puedes distinguir mesas individuales, agrupa razonablemente.
 - Si las fotos no muestran suficiente información, igual devuelve tu mejor estimación con menos detalle, nunca inventes datos que contradigan lo visible.
 - No incluyas explicaciones fuera del JSON.`;

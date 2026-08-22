@@ -86,12 +86,23 @@ export default function ScanSpacePage() {
           shape: "rect" | "circle";
           seats?: number;
         }[];
+        wall_color?: string;
+        floor_color?: string;
+        table_color?: string;
         notes?: string;
       };
 
+      const isHexColor = (c?: string): c is string => !!c && /^#[0-9a-f]{6}$/i.test(c);
+
       await supabase
         .from("restaurants")
-        .update({ perimeter: result.perimeter, scan_meta: { notes: result.notes ?? null } })
+        .update({
+          perimeter: result.perimeter,
+          scan_meta: { notes: result.notes ?? null },
+          ...(isHexColor(result.wall_color) ? { wall_color: result.wall_color } : {}),
+          ...(isHexColor(result.floor_color) ? { floor_color: result.floor_color } : {}),
+          ...(isHexColor(result.table_color) ? { table_color: result.table_color } : {}),
+        })
         .eq("id", restaurantId);
 
       if (result.tables?.length) {
