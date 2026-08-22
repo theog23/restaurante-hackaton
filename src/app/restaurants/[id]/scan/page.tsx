@@ -24,6 +24,7 @@ export default function ScanSpacePage() {
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [existingTableCount, setExistingTableCount] = useState<number | null>(null);
 
   useEffect(() => {
     if (!loading && !session) {
@@ -40,6 +41,11 @@ export default function ScanSpacePage() {
       .then(({ data }) => {
         if (data) setRestaurantName(data.name);
       });
+    supabase
+      .from("tables")
+      .select("id", { count: "exact", head: true })
+      .eq("restaurant_id", restaurantId)
+      .then(({ count }) => setExistingTableCount(count ?? 0));
   }, [restaurantId]);
 
   function handleFiles(fileList: FileList | null) {
@@ -105,7 +111,10 @@ export default function ScanSpacePage() {
         })
         .eq("id", restaurantId);
 
-      if (result.tables?.length) {
+      // Never insert AI-detected tables on top of tables that already exist: their IDs are
+      // baked into QR codes that may already be printed, so re-scanning only refreshes the
+      // perimeter/colors and leaves existing tables untouched.
+      if (result.tables?.length && !existingTableCount) {
         const rows = result.tables.map((t) => ({
           restaurant_id: restaurantId,
           label: t.label,
@@ -144,6 +153,15 @@ export default function ScanSpacePage() {
         Toma o sube entre {MIN_PHOTOS} y {MAX_PHOTOS} fotos desde distintos ángulos del salón. La
         IA generará un plano estimado — podrás ajustarlo después arrastrando las mesas.
       </p>
+
+      {!!existingTableCount && (
+        <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          Ya tienes {existingTableCount} mesa{existingTableCount === 1 ? "" : "s"} guardada
+          {existingTableCount === 1 ? "" : "s"} (con sus códigos QR). Este escaneo solo va a
+          actualizar el plano y los colores estimados del local — tus mesas no se van a duplicar
+          ni a tocar.
+        </p>
+      )}
 
       <label className="mt-6 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-zinc-300 px-4 py-10 text-center hover:border-zinc-400">
         <span className="text-sm font-medium text-zinc-700">
@@ -189,6 +207,8 @@ export default function ScanSpacePage() {
         >
           {scanning
             ? "Analizando fotos con IA..."
+            : existingTableCount
+            ? `Actualizar plano y colores con IA (${photos.length}/${MIN_PHOTOS}-${MAX_PHOTOS})`
             : `Escanear con IA (${photos.length}/${MIN_PHOTOS}-${MAX_PHOTOS})`}
         </button>
         <button
