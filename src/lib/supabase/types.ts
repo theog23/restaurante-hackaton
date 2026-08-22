@@ -204,7 +204,8 @@ export type Database = {
           created_at: string
           currency: string
           id: string
-          menu_design_html: string | null
+          menu_theme: Json | null
+          menu_theme_draft: Json | null
           name: string
           owner_id: string
           perimeter: Json | null
@@ -217,7 +218,8 @@ export type Database = {
           created_at?: string
           currency?: string
           id?: string
-          menu_design_html?: string | null
+          menu_theme?: Json | null
+          menu_theme_draft?: Json | null
           name: string
           owner_id: string
           perimeter?: Json | null
@@ -230,7 +232,8 @@ export type Database = {
           created_at?: string
           currency?: string
           id?: string
-          menu_design_html?: string | null
+          menu_theme?: Json | null
+          menu_theme_draft?: Json | null
           name?: string
           owner_id?: string
           perimeter?: Json | null

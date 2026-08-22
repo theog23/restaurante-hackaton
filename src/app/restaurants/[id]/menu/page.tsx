@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase/client";
 import { useSession } from "@/lib/useSession";
 import { fileToBase64, fileToCompressedBase64 } from "@/lib/image";
 import { CURRENCIES } from "@/lib/currency";
+import { isMenuTheme, type MenuTheme } from "@/lib/menuTheme";
 import type { Tables } from "@/lib/supabase/types";
 
 type Category = Tables<"menu_categories">;
@@ -53,8 +54,10 @@ export default function MenuPage() {
   const [restaurantName, setRestaurantName] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [about, setAbout] = useState("");
-  const [designHtml, setDesignHtml] = useState<string | null>(null);
+  const [activeTheme, setActiveTheme] = useState<MenuTheme | null>(null);
+  const [draftTheme, setDraftTheme] = useState<MenuTheme | null>(null);
   const [designing, setDesigning] = useState(false);
+  const [firstTableId, setFirstTableId] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [items, setItems] = useState<ItemDraft[]>([]);
   const [fetching, setFetching] = useState(true);
@@ -75,30 +78,39 @@ export default function MenuPage() {
     if (!session) return;
 
     async function load() {
-      const [{ data: restaurant }, { data: categoryRows }, { data: itemRows }] = await Promise.all([
-        supabase
-          .from("restaurants")
-          .select("name, currency, about, menu_design_html")
-          .eq("id", restaurantId)
-          .single(),
-        supabase
-          .from("menu_categories")
-          .select("*")
-          .eq("restaurant_id", restaurantId)
-          .order("sort_order", { ascending: true }),
-        supabase
-          .from("menu_items")
-          .select("*")
-          .eq("restaurant_id", restaurantId)
-          .order("sort_order", { ascending: true }),
-      ]);
+      const [{ data: restaurant }, { data: categoryRows }, { data: itemRows }, { data: tableRows }] =
+        await Promise.all([
+          supabase
+            .from("restaurants")
+            .select("name, currency, about, menu_theme, menu_theme_draft")
+            .eq("id", restaurantId)
+            .single(),
+          supabase
+            .from("menu_categories")
+            .select("*")
+            .eq("restaurant_id", restaurantId)
+            .order("sort_order", { ascending: true }),
+          supabase
+            .from("menu_items")
+            .select("*")
+            .eq("restaurant_id", restaurantId)
+            .order("sort_order", { ascending: true }),
+          supabase
+            .from("tables")
+            .select("id")
+            .eq("restaurant_id", restaurantId)
+            .order("created_at", { ascending: true })
+            .limit(1),
+        ]);
 
       if (restaurant) {
         setRestaurantName(restaurant.name);
         setCurrency(restaurant.currency);
         setAbout(restaurant.about ?? "");
-        setDesignHtml(restaurant.menu_design_html);
+        setActiveTheme(isMenuTheme(restaurant.menu_theme) ? restaurant.menu_theme : null);
+        setDraftTheme(isMenuTheme(restaurant.menu_theme_draft) ? restaurant.menu_theme_draft : null);
       }
+      setFirstTableId(tableRows && tableRows.length > 0 ? tableRows[0].id : null);
       setCategories(categoryRows ?? []);
       setItems((itemRows ?? []).map(toDraft));
       if (categoryRows && categoryRows.length > 0) {
@@ -130,10 +142,10 @@ export default function MenuPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Error al generar el diseño");
-      setDesignHtml(json.html);
+      setDraftTheme(json.theme);
       await supabase
         .from("restaurants")
-        .update({ menu_design_html: json.html })
+        .update({ menu_theme_draft: json.theme })
         .eq("id", restaurantId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error inesperado al generar el diseño");
@@ -142,22 +154,23 @@ export default function MenuPage() {
     }
   }
 
-  function openDesignInNewTab() {
-    if (!designHtml) return;
-    const blob = new Blob([designHtml], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    window.open(url, "_blank");
+  async function activateDraft() {
+    if (!draftTheme) return;
+    setActiveTheme(draftTheme);
+    await supabase
+      .from("restaurants")
+      .update({ menu_theme: draftTheme })
+      .eq("id", restaurantId);
   }
 
-  function downloadDesign() {
-    if (!designHtml) return;
-    const blob = new Blob([designHtml], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `menu-${restaurantName.toLowerCase().replace(/\s+/g, "-") || "restaurante"}.html`;
-    a.click();
-    URL.revokeObjectURL(url);
+  async function discardDraft() {
+    setDraftTheme(null);
+    await supabase.from("restaurants").update({ menu_theme_draft: null }).eq("id", restaurantId);
+  }
+
+  async function revertToDefault() {
+    setActiveTheme(null);
+    await supabase.from("restaurants").update({ menu_theme: null }).eq("id", restaurantId);
   }
 
   async function addCategory(e: React.FormEvent) {
@@ -408,8 +421,9 @@ export default function MenuPage() {
       <div className="mt-6 rounded-lg border border-zinc-200 bg-white p-4">
         <p className="text-sm font-medium text-zinc-900">🎨 Diseñar menú visual con IA</p>
         <p className="mt-1 text-xs text-zinc-500">
-          Genera una carta con diseño propio (colores, tipografía, estilo) a partir de los platos
-          que ya tienes cargados abajo.
+          La IA elige colores, tipografía y una frase de identidad para tu menú según el estilo de
+          tu restaurante, y los aplica a la página real donde tus clientes piden — el carrito, los
+          pedidos y el mesero virtual siguen funcionando igual.
         </p>
 
         <label className="mt-3 flex flex-col gap-1 text-xs text-zinc-600">
@@ -426,41 +440,77 @@ export default function MenuPage() {
 
         <button
           onClick={generateDesign}
-          disabled={designing || items.length === 0}
+          disabled={designing}
           className="mt-3 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-40"
         >
-          {designing
-            ? "Diseñando con IA... (puede tardar ~30s)"
-            : designHtml
-            ? "Regenerar diseño"
-            : "Generar diseño de menú"}
+          {designing ? "Diseñando con IA..." : draftTheme ? "Regenerar diseño" : "Generar diseño de menú"}
         </button>
-        {items.length === 0 && (
-          <p className="mt-2 text-xs text-zinc-400">Agrega al menos un plato antes de generar el diseño.</p>
+
+        {activeTheme && (
+          <div className="mt-2 flex items-center gap-3">
+            <p className="text-xs text-emerald-600">✓ Tienes un diseño activo aplicado a tu menú.</p>
+            <button onClick={revertToDefault} className="text-xs text-red-600 hover:underline">
+              Volver al diseño clásico
+            </button>
+          </div>
         )}
 
-        {designHtml && (
-          <div className="mt-4">
-            <div className="flex gap-2">
+        {draftTheme && (
+          <div className="mt-4 rounded-lg border border-zinc-200 p-3">
+            <p className="text-xs font-medium text-zinc-700">Vista previa del diseño generado</p>
+            <p className="mt-1 text-sm italic" style={{ color: draftTheme.primary }}>
+              “{draftTheme.tagline}”
+            </p>
+            <div className="mt-2 flex gap-2">
+              {[
+                draftTheme.primary,
+                draftTheme.secondary,
+                draftTheme.accent,
+                draftTheme.background,
+                draftTheme.cardBackground,
+              ].map((c, i) => (
+                <div
+                  key={i}
+                  className="h-8 w-8 rounded-full border border-zinc-300"
+                  style={{ backgroundColor: c }}
+                  title={c}
+                />
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-zinc-500" style={{ fontFamily: draftTheme.fontFamily }}>
+              Tipografía: {draftTheme.fontFamily}
+            </p>
+
+            {firstTableId ? (
+              <iframe
+                src={`/order/${firstTableId}?previewTheme=draft`}
+                title="Vista previa del menú real con el nuevo diseño"
+                className="mt-3 h-[600px] w-full rounded-lg border border-zinc-200"
+              />
+            ) : (
+              <p className="mt-3 text-xs text-zinc-400">
+                Crea al menos una mesa (Fase 1) para poder previsualizar el menú real con este
+                diseño.
+              </p>
+            )}
+
+            <div className="mt-3 flex gap-2">
               <button
-                onClick={openDesignInNewTab}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+                onClick={activateDraft}
+                disabled={JSON.stringify(draftTheme) === JSON.stringify(activeTheme)}
+                className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-40"
               >
-                Abrir en pestaña nueva
+                {JSON.stringify(draftTheme) === JSON.stringify(activeTheme)
+                  ? "Este diseño ya está activo ✓"
+                  : "Usar este diseño"}
               </button>
               <button
-                onClick={downloadDesign}
-                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+                onClick={discardDraft}
+                className="rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100"
               >
-                Descargar HTML
+                Descartar
               </button>
             </div>
-            <iframe
-              srcDoc={designHtml}
-              sandbox=""
-              title="Vista previa del menú diseñado"
-              className="mt-3 h-[600px] w-full rounded-lg border border-zinc-200"
-            />
           </div>
         )}
       </div>
