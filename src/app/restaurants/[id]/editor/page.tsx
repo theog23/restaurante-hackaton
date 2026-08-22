@@ -226,6 +226,12 @@ export default function EditorPage() {
           >
             Servicio
           </Link>
+          <Link
+            href={`/restaurants/${restaurantId}/reports`}
+            className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+          >
+            Reportes
+          </Link>
           {saved && <span className="text-sm text-emerald-600">Guardado ✓</span>}
           <button
             onClick={handleSave}

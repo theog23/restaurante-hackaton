@@ -85,6 +85,9 @@ export default function DashboardPage() {
                 <Link href={`/service/${r.id}`} className="hover:text-zinc-900 hover:underline">
                   Servicio
                 </Link>
+                <Link href={`/restaurants/${r.id}/reports`} className="hover:text-zinc-900 hover:underline">
+                  Reportes
+                </Link>
               </div>
             </li>
           ))}

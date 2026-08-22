@@ -1,8 +1,9 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
+import { playNotificationSound } from "@/lib/sound";
 
 interface OrderItemLine {
   id: string;
@@ -31,6 +32,9 @@ export default function KitchenPage() {
 
   const [restaurantName, setRestaurantName] = useState("");
   const [orders, setOrders] = useState<KitchenOrder[]>([]);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
 
   useEffect(() => {
     async function load() {
@@ -63,7 +67,10 @@ export default function KitchenPage() {
             .select("id, status, created_at, tables(label), order_items(id, name, quantity)")
             .eq("id", orderId)
             .single();
-          if (data) setOrders((prev) => [mapOrderRow(data), ...prev]);
+          if (data) {
+            setOrders((prev) => [mapOrderRow(data), ...prev]);
+            if (soundEnabledRef.current) playNotificationSound();
+          }
         }
       )
       .on(
@@ -90,7 +97,17 @@ export default function KitchenPage() {
 
   return (
     <div className="mx-auto w-full max-w-7xl flex-1 px-6 py-8">
-      <h1 className="text-2xl font-semibold text-zinc-900">Cocina{restaurantName ? ` — ${restaurantName}` : ""}</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold text-zinc-900">
+          Cocina{restaurantName ? ` — ${restaurantName}` : ""}
+        </h1>
+        <button
+          onClick={() => setSoundEnabled((v) => !v)}
+          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100"
+        >
+          {soundEnabled ? "🔔 Sonido activado" : "🔕 Sonido silenciado"}
+        </button>
+      </div>
 
       <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-4">
         {COLUMNS.map((col) => {

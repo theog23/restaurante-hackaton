@@ -1,8 +1,9 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
+import { playNotificationSound } from "@/lib/sound";
 
 interface ServiceCall {
   id: string;
@@ -23,6 +24,9 @@ export default function ServicePage() {
 
   const [restaurantName, setRestaurantName] = useState("");
   const [calls, setCalls] = useState<ServiceCall[]>([]);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
 
   useEffect(() => {
     async function load() {
@@ -54,7 +58,10 @@ export default function ServicePage() {
             .select("id, status, created_at, tables(label)")
             .eq("id", callId)
             .single();
-          if (data) setCalls((prev) => [mapCallRow(data), ...prev]);
+          if (data) {
+            setCalls((prev) => [mapCallRow(data), ...prev]);
+            if (soundEnabledRef.current) playNotificationSound();
+          }
         }
       )
       .on(
@@ -83,9 +90,17 @@ export default function ServicePage() {
 
   return (
     <div className="mx-auto w-full max-w-2xl flex-1 px-6 py-8">
-      <h1 className="text-2xl font-semibold text-zinc-900">
-        Servicio{restaurantName ? ` — ${restaurantName}` : ""}
-      </h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold text-zinc-900">
+          Servicio{restaurantName ? ` — ${restaurantName}` : ""}
+        </h1>
+        <button
+          onClick={() => setSoundEnabled((v) => !v)}
+          className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100"
+        >
+          {soundEnabled ? "🔔 Sonido activado" : "🔕 Sonido silenciado"}
+        </button>
+      </div>
       <p className="mt-1 text-sm text-zinc-500">
         {pendingCount > 0 ? `${pendingCount} llamada(s) por atender` : "Sin llamadas pendientes"}
       </p>
