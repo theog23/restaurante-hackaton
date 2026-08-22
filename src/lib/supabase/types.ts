@@ -199,10 +199,12 @@ export type Database = {
       }
       restaurants: {
         Row: {
+          about: string | null
           address: string | null
           created_at: string
           currency: string
           id: string
+          menu_design_html: string | null
           name: string
           owner_id: string
           perimeter: Json | null
@@ -210,10 +212,12 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          about?: string | null
           address?: string | null
           created_at?: string
           currency?: string
           id?: string
+          menu_design_html?: string | null
           name: string
           owner_id: string
           perimeter?: Json | null
@@ -221,10 +225,12 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          about?: string | null
           address?: string | null
           created_at?: string
           currency?: string
           id?: string
+          menu_design_html?: string | null
           name?: string
           owner_id?: string
           perimeter?: Json | null

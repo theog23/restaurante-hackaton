@@ -52,6 +52,9 @@ export default function MenuPage() {
 
   const [restaurantName, setRestaurantName] = useState("");
   const [currency, setCurrency] = useState("USD");
+  const [about, setAbout] = useState("");
+  const [designHtml, setDesignHtml] = useState<string | null>(null);
+  const [designing, setDesigning] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [items, setItems] = useState<ItemDraft[]>([]);
   const [fetching, setFetching] = useState(true);
@@ -73,7 +76,11 @@ export default function MenuPage() {
 
     async function load() {
       const [{ data: restaurant }, { data: categoryRows }, { data: itemRows }] = await Promise.all([
-        supabase.from("restaurants").select("name, currency").eq("id", restaurantId).single(),
+        supabase
+          .from("restaurants")
+          .select("name, currency, about, menu_design_html")
+          .eq("id", restaurantId)
+          .single(),
         supabase
           .from("menu_categories")
           .select("*")
@@ -89,6 +96,8 @@ export default function MenuPage() {
       if (restaurant) {
         setRestaurantName(restaurant.name);
         setCurrency(restaurant.currency);
+        setAbout(restaurant.about ?? "");
+        setDesignHtml(restaurant.menu_design_html);
       }
       setCategories(categoryRows ?? []);
       setItems((itemRows ?? []).map(toDraft));
@@ -104,6 +113,51 @@ export default function MenuPage() {
   async function handleCurrencyChange(next: string) {
     setCurrency(next);
     await supabase.from("restaurants").update({ currency: next }).eq("id", restaurantId);
+  }
+
+  async function saveAbout() {
+    await supabase.from("restaurants").update({ about: about || null }).eq("id", restaurantId);
+  }
+
+  async function generateDesign() {
+    setError(null);
+    setDesigning(true);
+    try {
+      const res = await fetch("/api/design-menu", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ restaurantId }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Error al generar el diseño");
+      setDesignHtml(json.html);
+      await supabase
+        .from("restaurants")
+        .update({ menu_design_html: json.html })
+        .eq("id", restaurantId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error inesperado al generar el diseño");
+    } finally {
+      setDesigning(false);
+    }
+  }
+
+  function openDesignInNewTab() {
+    if (!designHtml) return;
+    const blob = new Blob([designHtml], { type: "text/html" });
+    const url = URL.createObjectURL(blob);
+    window.open(url, "_blank");
+  }
+
+  function downloadDesign() {
+    if (!designHtml) return;
+    const blob = new Blob([designHtml], { type: "text/html" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `menu-${restaurantName.toLowerCase().replace(/\s+/g, "-") || "restaurante"}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   async function addCategory(e: React.FormEvent) {
@@ -349,6 +403,66 @@ export default function MenuPage() {
         >
           {extracting ? "Extrayendo con IA..." : "Extraer con IA"}
         </button>
+      </div>
+
+      <div className="mt-6 rounded-lg border border-zinc-200 bg-white p-4">
+        <p className="text-sm font-medium text-zinc-900">🎨 Diseñar menú visual con IA</p>
+        <p className="mt-1 text-xs text-zinc-500">
+          Genera una carta con diseño propio (colores, tipografía, estilo) a partir de los platos
+          que ya tienes cargados abajo.
+        </p>
+
+        <label className="mt-3 flex flex-col gap-1 text-xs text-zinc-600">
+          Cuéntanos sobre tu restaurante (estilo, ambiente, tipo de cocina, público)
+          <textarea
+            value={about}
+            onChange={(e) => setAbout(e.target.value)}
+            onBlur={saveAbout}
+            placeholder='Ej. "Somos una cevichería familiar y costera, ambiente relajado y colorido, ideal para almorzar en familia frente al mar."'
+            rows={3}
+            className="rounded border border-zinc-300 px-2 py-2 text-sm text-zinc-900"
+          />
+        </label>
+
+        <button
+          onClick={generateDesign}
+          disabled={designing || items.length === 0}
+          className="mt-3 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-40"
+        >
+          {designing
+            ? "Diseñando con IA... (puede tardar ~30s)"
+            : designHtml
+            ? "Regenerar diseño"
+            : "Generar diseño de menú"}
+        </button>
+        {items.length === 0 && (
+          <p className="mt-2 text-xs text-zinc-400">Agrega al menos un plato antes de generar el diseño.</p>
+        )}
+
+        {designHtml && (
+          <div className="mt-4">
+            <div className="flex gap-2">
+              <button
+                onClick={openDesignInNewTab}
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+              >
+                Abrir en pestaña nueva
+              </button>
+              <button
+                onClick={downloadDesign}
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+              >
+                Descargar HTML
+              </button>
+            </div>
+            <iframe
+              srcDoc={designHtml}
+              sandbox=""
+              title="Vista previa del menú diseñado"
+              className="mt-3 h-[600px] w-full rounded-lg border border-zinc-200"
+            />
+          </div>
+        )}
       </div>
 
       <form onSubmit={addCategory} className="mt-6 flex gap-2">
