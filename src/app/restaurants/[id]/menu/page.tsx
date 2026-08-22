@@ -5,9 +5,12 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { useSession } from "@/lib/useSession";
+import { fileToBase64, fileToCompressedBase64 } from "@/lib/image";
 import type { Tables } from "@/lib/supabase/types";
 
 type Category = Tables<"menu_categories">;
+
+const MAX_MENU_FILES = 8;
 
 interface ItemDraft {
   id: string;
@@ -55,6 +58,9 @@ export default function MenuPage() {
   const [newItemName, setNewItemName] = useState("");
   const [newItemPrice, setNewItemPrice] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [menuFiles, setMenuFiles] = useState<File[]>([]);
+  const [extracting, setExtracting] = useState(false);
+  const [importSummary, setImportSummary] = useState<string | null>(null);
 
   useEffect(() => {
     if (!loading && !session) router.replace("/login");
@@ -109,6 +115,99 @@ export default function MenuPage() {
     setCategories((prev) => [...prev, data]);
     if (!newItemCategoryId) setNewItemCategoryId(data.id);
     setNewCategoryName("");
+  }
+
+  function handleMenuFiles(fileList: FileList | null) {
+    if (!fileList) return;
+    setMenuFiles((prev) => [...prev, ...Array.from(fileList)].slice(0, MAX_MENU_FILES));
+    setImportSummary(null);
+  }
+
+  function removeMenuFile(index: number) {
+    setMenuFiles((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  async function extractMenu() {
+    if (menuFiles.length === 0) return;
+    setError(null);
+    setImportSummary(null);
+    setExtracting(true);
+    try {
+      const imageFiles = menuFiles.filter((f) => f.type.startsWith("image/"));
+      const pdfFile = menuFiles.find((f) => f.type === "application/pdf");
+
+      const images = await Promise.all(imageFiles.map((f) => fileToCompressedBase64(f)));
+      const pdf = pdfFile ? { base64: await fileToBase64(pdfFile) } : undefined;
+
+      const res = await fetch("/api/extract-menu", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ images, pdf }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Error al extraer el menú");
+
+      const result = json.result as {
+        categories: {
+          name: string;
+          items: { name: string; description: string | null; price: number }[];
+        }[];
+        notes?: string;
+      };
+
+      let categoryList = categories;
+      let sortCounter = items.length;
+      let addedItems = 0;
+
+      for (const cat of result.categories ?? []) {
+        let category = categoryList.find((c) => c.name.toLowerCase() === cat.name.toLowerCase());
+        if (!category) {
+          const { data, error: catError } = await supabase
+            .from("menu_categories")
+            .insert({
+              restaurant_id: restaurantId,
+              name: cat.name,
+              sort_order: categoryList.length,
+            })
+            .select("*")
+            .single();
+          if (catError || !data) continue;
+          category = data;
+          categoryList = [...categoryList, data];
+          setCategories(categoryList);
+        }
+
+        if (cat.items?.length) {
+          const rows = cat.items.map((it) => ({
+            restaurant_id: restaurantId,
+            category_id: category!.id,
+            name: it.name,
+            description: it.description,
+            price: it.price ?? 0,
+            sort_order: sortCounter++,
+          }));
+          const { data: insertedItems, error: itemsError } = await supabase
+            .from("menu_items")
+            .insert(rows)
+            .select("*");
+          if (!itemsError && insertedItems) {
+            setItems((prev) => [...prev, ...insertedItems.map(toDraft)]);
+            addedItems += insertedItems.length;
+          }
+        }
+      }
+
+      setImportSummary(
+        addedItems > 0
+          ? `Se importaron ${addedItems} platos en ${result.categories?.length ?? 0} categoría(s). Revisa y edita abajo — recuerda ajustar los precios en 0 si los hay.`
+          : "No se detectaron platos en el material subido."
+      );
+      setMenuFiles([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error inesperado al extraer el menú");
+    } finally {
+      setExtracting(false);
+    }
   }
 
   async function deleteCategory(id: string) {
@@ -176,6 +275,55 @@ export default function MenuPage() {
       <h1 className="mt-1 text-2xl font-semibold text-zinc-900">Menú</h1>
 
       {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
+
+      <div className="mt-6 rounded-lg border border-zinc-200 bg-white p-4">
+        <p className="text-sm font-medium text-zinc-900">📷 Importar menú con IA</p>
+        <p className="mt-1 text-xs text-zinc-500">
+          Sube fotos o un PDF de tu carta física y la IA precarga los platos — luego los revisas y
+          editas abajo.
+        </p>
+
+        <label className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-zinc-300 px-4 py-6 text-center hover:border-zinc-400">
+          <span className="text-sm font-medium text-zinc-700">Tomar o subir fotos / PDF</span>
+          <span className="text-xs text-zinc-400">
+            {menuFiles.length}/{MAX_MENU_FILES} archivos
+          </span>
+          <input
+            type="file"
+            accept="image/*,application/pdf"
+            capture="environment"
+            multiple
+            className="hidden"
+            onChange={(e) => handleMenuFiles(e.target.files)}
+          />
+        </label>
+
+        {menuFiles.length > 0 && (
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {menuFiles.map((f, i) => (
+              <li
+                key={i}
+                className="flex items-center gap-2 rounded-full border border-zinc-300 bg-zinc-50 px-3 py-1 text-xs text-zinc-700"
+              >
+                {f.name}
+                <button onClick={() => removeMenuFile(i)} className="text-zinc-400 hover:text-red-600">
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {importSummary && <p className="mt-3 text-sm text-emerald-600">{importSummary}</p>}
+
+        <button
+          onClick={extractMenu}
+          disabled={menuFiles.length === 0 || extracting}
+          className="mt-3 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-40"
+        >
+          {extracting ? "Extrayendo con IA..." : "Extraer con IA"}
+        </button>
+      </div>
 
       <form onSubmit={addCategory} className="mt-6 flex gap-2">
         <input
