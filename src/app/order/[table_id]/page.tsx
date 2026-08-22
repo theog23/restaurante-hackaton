@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/supabase/types";
+import VirtualWaiter from "@/components/VirtualWaiter";
 
 type MenuCategory = Tables<"menu_categories">;
 type MenuItem = Tables<"menu_items">;
@@ -239,6 +240,8 @@ export default function OrderPage() {
           ? "Avisando..."
           : "🙋 Llamar mesero"}
       </button>
+
+      <VirtualWaiter restaurantId={table.restaurantId} />
 
       {placedOrders.length > 0 && (
         <div className="mb-6 flex flex-col gap-2">
