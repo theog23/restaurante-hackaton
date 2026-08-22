@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import type { TableShape } from "@/components/TopDownEditor";
 
 const SCALE = 1 / 10; // 0-100 plan units -> ~0-10 meters
@@ -19,6 +20,7 @@ export default function Scene3D({ perimeter, tables, selectedIds }: Props) {
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
     renderer: THREE.WebGLRenderer;
+    labelRenderer: CSS2DRenderer;
     controls: OrbitControls;
     tableGroup: THREE.Group;
     floorGroup: THREE.Group;
@@ -43,7 +45,17 @@ export default function Scene3D({ perimeter, tables, selectedIds }: Props) {
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.style.position = "relative";
+    container.style.overflow = "hidden";
     container.appendChild(renderer.domElement);
+
+    const labelRenderer = new CSS2DRenderer();
+    labelRenderer.setSize(container.clientWidth, container.clientHeight);
+    labelRenderer.domElement.style.position = "absolute";
+    labelRenderer.domElement.style.top = "0px";
+    labelRenderer.domElement.style.left = "0px";
+    labelRenderer.domElement.style.pointerEvents = "none";
+    container.appendChild(labelRenderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(5, 0, 5);
@@ -65,6 +77,7 @@ export default function Scene3D({ perimeter, tables, selectedIds }: Props) {
     const animate = () => {
       controls.update();
       renderer.render(scene, camera);
+      labelRenderer.render(scene, camera);
       frameId = requestAnimationFrame(animate);
     };
     animate();
@@ -74,11 +87,20 @@ export default function Scene3D({ perimeter, tables, selectedIds }: Props) {
       camera.aspect = container.clientWidth / container.clientHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(container.clientWidth, container.clientHeight);
+      labelRenderer.setSize(container.clientWidth, container.clientHeight);
     };
     const resizeObserver = new ResizeObserver(handleResize);
     resizeObserver.observe(container);
 
-    stateRef.current = { scene, camera, renderer, controls, tableGroup, floorGroup };
+    stateRef.current = {
+      scene,
+      camera,
+      renderer,
+      labelRenderer,
+      controls,
+      tableGroup,
+      floorGroup,
+    };
 
     return () => {
       cancelAnimationFrame(frameId);
@@ -86,6 +108,7 @@ export default function Scene3D({ perimeter, tables, selectedIds }: Props) {
       controls.dispose();
       renderer.dispose();
       container.removeChild(renderer.domElement);
+      container.removeChild(labelRenderer.domElement);
       stateRef.current = null;
     };
   }, []);
@@ -149,6 +172,19 @@ export default function Scene3D({ perimeter, tables, selectedIds }: Props) {
       mesh.position.set(t.pos_x * SCALE, tableHeight / 2, t.pos_y * SCALE);
       mesh.rotation.y = -(t.rotation * Math.PI) / 180;
       s.tableGroup.add(mesh);
+
+      const labelDiv = document.createElement("div");
+      labelDiv.textContent = t.label;
+      labelDiv.style.fontSize = "11px";
+      labelDiv.style.fontWeight = "600";
+      labelDiv.style.color = isSelected ? "#ffffff" : "#27272a";
+      labelDiv.style.background = isSelected ? "#18181b" : "rgba(255,255,255,0.9)";
+      labelDiv.style.padding = "1px 6px";
+      labelDiv.style.borderRadius = "4px";
+      labelDiv.style.whiteSpace = "nowrap";
+      const label = new CSS2DObject(labelDiv);
+      label.position.set(0, tableHeight / 2 + 0.35, 0);
+      mesh.add(label);
     }
   }, [tables, selectedIds]);
 

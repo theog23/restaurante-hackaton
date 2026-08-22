@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/supabase/types";
 import VirtualWaiter from "@/components/VirtualWaiter";
+import { formatPrice } from "@/lib/currency";
 
 type MenuCategory = Tables<"menu_categories">;
 type MenuItem = Tables<"menu_items">;
@@ -14,6 +15,7 @@ interface TableInfo {
   label: string;
   restaurantId: string;
   restaurantName: string;
+  currency: string;
 }
 
 interface CartLine {
@@ -54,7 +56,7 @@ export default function OrderPage() {
     async function load() {
       const { data: tableRow } = await supabase
         .from("tables")
-        .select("id, label, restaurant_id, restaurants(name)")
+        .select("id, label, restaurant_id, restaurants(name, currency)")
         .eq("id", tableId)
         .single();
 
@@ -72,6 +74,7 @@ export default function OrderPage() {
         label: tableRow.label,
         restaurantId: tableRow.restaurant_id,
         restaurantName: restaurant?.name ?? "",
+        currency: restaurant?.currency ?? "USD",
       });
 
       const [{ data: categoryRows }, { data: itemRows }] = await Promise.all([
@@ -288,6 +291,7 @@ export default function OrderPage() {
                     <MenuItemRow
                       key={item.id}
                       item={item}
+                      currency={table.currency}
                       quantity={cart[item.id] ?? 0}
                       onAdd={() => addToCart(item.id)}
                       onRemove={() => decrementCart(item.id)}
@@ -306,6 +310,7 @@ export default function OrderPage() {
                   <MenuItemRow
                     key={item.id}
                     item={item}
+                    currency={table.currency}
                     quantity={cart[item.id] ?? 0}
                     onAdd={() => addToCart(item.id)}
                     onRemove={() => decrementCart(item.id)}
@@ -321,7 +326,7 @@ export default function OrderPage() {
         <div className="fixed inset-x-0 bottom-0 border-t border-zinc-200 bg-white p-4 shadow-lg">
           <div className="mx-auto flex w-full max-w-lg items-center gap-3">
             <div className="flex-1 text-sm text-zinc-700">
-              {cartCount} {cartCount === 1 ? "ítem" : "ítems"} · ${cartTotal.toFixed(2)}
+              {cartCount} {cartCount === 1 ? "ítem" : "ítems"} · {formatPrice(cartTotal, table.currency)}
             </div>
             <button
               onClick={confirmOrder}
@@ -339,11 +344,13 @@ export default function OrderPage() {
 
 function MenuItemRow({
   item,
+  currency,
   quantity,
   onAdd,
   onRemove,
 }: {
   item: MenuItem;
+  currency: string;
   quantity: number;
   onAdd: () => void;
   onRemove: () => void;
@@ -356,7 +363,7 @@ function MenuItemRow({
         {item.allergens && item.allergens.length > 0 && (
           <p className="mt-1 text-xs text-amber-600">Alérgenos: {item.allergens.join(", ")}</p>
         )}
-        <p className="mt-1 text-sm font-medium text-zinc-900">${item.price.toFixed(2)}</p>
+        <p className="mt-1 text-sm font-medium text-zinc-900">{formatPrice(item.price, currency)}</p>
       </div>
       <div className="flex items-center gap-2">
         {quantity > 0 && (

@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import type { Database } from "@/lib/supabase/types";
+import { formatPrice } from "@/lib/currency";
 
 export const runtime = "nodejs";
 
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
   );
 
   const [{ data: restaurant }, { data: items }] = await Promise.all([
-    supabase.from("restaurants").select("name").eq("id", restaurantId).single(),
+    supabase.from("restaurants").select("name, currency").eq("id", restaurantId).single(),
     supabase
       .from("menu_items")
       .select(
@@ -63,6 +64,7 @@ export async function POST(request: Request) {
   ]);
 
   const restaurantName = restaurant?.name ?? "el restaurante";
+  const currency = restaurant?.currency ?? "USD";
   const availableItems = ((items ?? []) as MenuItemRow[]).filter((it) => it.available);
   const validIds = new Set(availableItems.map((it) => it.id));
 
@@ -72,14 +74,14 @@ export async function POST(request: Request) {
       id: it.id,
       name: it.name,
       category: category?.name ?? null,
-      price: it.price,
+      price: formatPrice(it.price, currency),
       description: it.description,
       ingredients: it.ingredients ?? [],
       allergens: it.allergens ?? [],
     };
   });
 
-  const systemPrompt = `Eres el mesero virtual de "${restaurantName}". El cliente te habla por voz (convertida a texto) o por texto, así que responde de forma breve y conversacional, máximo 2-3 frases.
+  const systemPrompt = `Eres el mesero virtual de "${restaurantName}". El cliente te habla por voz (convertida a texto) o por texto, así que responde de forma breve y conversacional, máximo 2-3 frases. Los precios del menú ya están formateados en ${currency}; menciónalos tal como aparecen.
 
 Debes responder ÚNICAMENTE con un objeto JSON válido, sin markdown, sin texto fuera del JSON, con esta forma exacta:
 {

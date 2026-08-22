@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { useSession } from "@/lib/useSession";
 import { fileToBase64, fileToCompressedBase64 } from "@/lib/image";
+import { CURRENCIES } from "@/lib/currency";
 import type { Tables } from "@/lib/supabase/types";
 
 type Category = Tables<"menu_categories">;
@@ -50,6 +51,7 @@ export default function MenuPage() {
   const restaurantId = params.id;
 
   const [restaurantName, setRestaurantName] = useState("");
+  const [currency, setCurrency] = useState("USD");
   const [categories, setCategories] = useState<Category[]>([]);
   const [items, setItems] = useState<ItemDraft[]>([]);
   const [fetching, setFetching] = useState(true);
@@ -71,7 +73,7 @@ export default function MenuPage() {
 
     async function load() {
       const [{ data: restaurant }, { data: categoryRows }, { data: itemRows }] = await Promise.all([
-        supabase.from("restaurants").select("name").eq("id", restaurantId).single(),
+        supabase.from("restaurants").select("name, currency").eq("id", restaurantId).single(),
         supabase
           .from("menu_categories")
           .select("*")
@@ -84,7 +86,10 @@ export default function MenuPage() {
           .order("sort_order", { ascending: true }),
       ]);
 
-      if (restaurant) setRestaurantName(restaurant.name);
+      if (restaurant) {
+        setRestaurantName(restaurant.name);
+        setCurrency(restaurant.currency);
+      }
       setCategories(categoryRows ?? []);
       setItems((itemRows ?? []).map(toDraft));
       if (categoryRows && categoryRows.length > 0) {
@@ -95,6 +100,11 @@ export default function MenuPage() {
 
     load();
   }, [session, restaurantId]);
+
+  async function handleCurrencyChange(next: string) {
+    setCurrency(next);
+    await supabase.from("restaurants").update({ currency: next }).eq("id", restaurantId);
+  }
 
   async function addCategory(e: React.FormEvent) {
     e.preventDefault();
@@ -272,7 +282,23 @@ export default function MenuPage() {
       <Link href={`/restaurants/${restaurantId}/editor`} className="text-xs text-zinc-400 hover:text-zinc-700">
         ← {restaurantName}
       </Link>
-      <h1 className="mt-1 text-2xl font-semibold text-zinc-900">Menú</h1>
+      <div className="mt-1 flex items-center justify-between">
+        <h1 className="text-2xl font-semibold text-zinc-900">Menú</h1>
+        <label className="flex items-center gap-2 text-xs text-zinc-600">
+          Moneda
+          <select
+            value={currency}
+            onChange={(e) => handleCurrencyChange(e.target.value)}
+            className="rounded border border-zinc-300 px-2 py-1 text-sm"
+          >
+            {CURRENCIES.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.code}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
 
