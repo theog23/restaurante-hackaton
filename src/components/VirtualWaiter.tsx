@@ -142,7 +142,7 @@ export default function VirtualWaiter({ restaurantId, onAddToCart }: Props) {
       </div>
 
       {messages.length > 0 && (
-        <div className="mt-3 flex max-h-64 flex-col gap-2 overflow-y-auto">
+        <div className="mt-3 flex flex-col gap-2">
           {messages.map((m, i) => (
             <div
               key={i}
