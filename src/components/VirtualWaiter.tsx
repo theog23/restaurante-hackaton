@@ -49,6 +49,11 @@ export default function VirtualWaiter({ restaurantId, onAddToCart }: Props) {
   const [error, setError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<ChatMessage[]>([]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     const w = window as unknown as SpeechRecognitionWindow;
@@ -92,7 +97,7 @@ export default function VirtualWaiter({ restaurantId, onAddToCart }: Props) {
   async function askWaiter(question: string) {
     const trimmed = question.trim();
     if (!trimmed) return;
-    const historyWithQuestion = [...messages, { role: "user" as const, text: trimmed }];
+    const historyWithQuestion = [...messagesRef.current, { role: "user" as const, text: trimmed }];
     setMessages(historyWithQuestion);
     setLoading(true);
     setError(null);
