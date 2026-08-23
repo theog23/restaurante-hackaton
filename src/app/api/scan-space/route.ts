@@ -21,7 +21,7 @@ Reglas:
 - Usa un sistema de coordenadas top-down (vista de planta) en un rango de 0 a 100 para x e y.
 - "perimeter" es una lista ordenada de puntos (mínimo 4) que forman el contorno aproximado del salón principal visible en las fotos.
 - Cada elemento de "tables" es una mesa o zona de mesas que puedas identificar. width/height están en las mismas unidades 0-100.
-- "wall_color", "floor_color" y "table_color" son tu MEJOR ESTIMACIÓN del color dominante real de las paredes, el piso y las mesas tal como se ven en las fotos (formato hexadecimal). Si varían entre fotos o no son claramente visibles, usa un color neutro razonable en vez de inventar algo llamativo.
+- "wall_color", "floor_color" y "table_color": mira con atención el tono, la saturación y el brillo REALES de las paredes, el piso y las mesas en las fotos, y devuelve el código hexadecimal que más se le parezca. Esto es una estimación de color visual (no medición de laboratorio), pero debe reflejar el color que efectivamente se ve — evita por defecto grises o tonos genéricos "seguros"; si las fotos muestran madera clara, pon un hex de madera clara; si muestran una pared verde oscuro, pon un hex verde oscuro, etc. Solo usa un gris neutro si el elemento realmente es gris/blanco en las fotos. Si varían entre fotos, usa el tono que predomine en la mayoría de ellas.
 - Esto es una ESTIMACIÓN visual, no una medición exacta. Si no puedes distinguir mesas individuales, agrupa razonablemente.
 - Si las fotos no muestran suficiente información, igual devuelve tu mejor estimación con menos detalle, nunca inventes datos que contradigan lo visible.
 - No incluyas explicaciones fuera del JSON.`;

@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabase/client";
 import type { Tables } from "@/lib/supabase/types";
 import VirtualWaiter from "@/components/VirtualWaiter";
 import { formatPrice } from "@/lib/currency";
-import { isMenuTheme, type MenuTheme } from "@/lib/menuTheme";
+import { isMenuTheme, type MenuTheme, type MenuLayout } from "@/lib/menuTheme";
 
 type MenuCategory = Tables<"menu_categories">;
 type MenuItem = Tables<"menu_items">;
@@ -243,6 +243,7 @@ export default function OrderPage() {
   if (!table) return null;
 
   const theme = table.theme;
+  const layout: MenuLayout = theme?.layout ?? "modern";
 
   return (
     <div
@@ -259,22 +260,16 @@ export default function OrderPage() {
         </div>
       )}
 
-      <div className="mb-6 text-center">
-        <p className="text-sm" style={theme ? { color: theme.secondary } : undefined}>
-          {table.restaurantName}
-        </p>
-        <h1
-          className="text-xl font-semibold"
-          style={theme ? { color: theme.primary } : { color: "#18181b" }}
-        >
-          {table.label}
-        </h1>
-        {theme?.tagline && (
-          <p className="mt-1 text-sm italic" style={{ color: theme.secondary }}>
-            {theme.tagline}
-          </p>
-        )}
-      </div>
+      {theme ? (
+        <MenuHeader theme={theme} layout={layout} name={table.restaurantName} label={table.label} />
+      ) : (
+        <div className="mb-6 text-center">
+          <p className="text-sm">{table.restaurantName}</p>
+          <h1 className="text-xl font-semibold" style={{ color: "#18181b" }}>
+            {table.label}
+          </h1>
+        </div>
+      )}
 
       <button
         onClick={callWaiter}
@@ -326,12 +321,7 @@ export default function OrderPage() {
             if (catItems.length === 0) return null;
             return (
               <div key={category.id}>
-                <h2
-                  className="mb-3 text-lg font-semibold"
-                  style={theme ? { color: theme.primary } : { color: "#18181b" }}
-                >
-                  {category.name}
-                </h2>
+                <CategoryTitle theme={theme} layout={layout} name={category.name} />
                 <div className="flex flex-col gap-3">
                   {catItems.map((item) => (
                     <MenuItemRow
@@ -342,6 +332,7 @@ export default function OrderPage() {
                       onAdd={() => addToCart(item.id)}
                       onRemove={() => decrementCart(item.id)}
                       theme={theme}
+                      layout={layout}
                     />
                   ))}
                 </div>
@@ -351,12 +342,7 @@ export default function OrderPage() {
 
           {(itemsByCategory.get(null) ?? []).length > 0 && (
             <div>
-              <h2
-                className="mb-3 text-lg font-semibold"
-                style={theme ? { color: theme.primary } : { color: "#18181b" }}
-              >
-                Otros
-              </h2>
+              <CategoryTitle theme={theme} layout={layout} name="Otros" />
               <div className="flex flex-col gap-3">
                 {(itemsByCategory.get(null) ?? []).map((item) => (
                   <MenuItemRow
@@ -367,6 +353,7 @@ export default function OrderPage() {
                     onAdd={() => addToCart(item.id)}
                     onRemove={() => decrementCart(item.id)}
                     theme={theme}
+                    layout={layout}
                   />
                 ))}
               </div>
@@ -399,6 +386,98 @@ export default function OrderPage() {
   );
 }
 
+function MenuHeader({
+  theme,
+  layout,
+  name,
+  label,
+}: {
+  theme: MenuTheme;
+  layout: MenuLayout;
+  name: string;
+  label: string;
+}) {
+  if (layout === "elegant") {
+    return (
+      <div
+        className="-mx-4 mb-7 rounded-b-3xl px-6 pb-8 pt-10 text-center"
+        style={{ background: `linear-gradient(135deg, ${theme.primary}, ${theme.secondary})` }}
+      >
+        <p className="text-xs uppercase tracking-[0.25em] text-white/80">{name}</p>
+        <h1 className="mt-2 text-2xl font-semibold text-white">{label}</h1>
+        {theme.tagline && <p className="mt-2 text-sm italic text-white/90">{theme.tagline}</p>}
+      </div>
+    );
+  }
+
+  if (layout === "minimal") {
+    return (
+      <div className="mb-8 border-b pt-2 pb-5 text-center" style={{ borderColor: theme.secondary }}>
+        <p className="text-xs uppercase tracking-[0.2em]" style={{ color: theme.secondary }}>
+          {name}
+        </p>
+        <h1 className="mt-2 text-xl font-light" style={{ color: theme.text }}>
+          {label}
+        </h1>
+        {theme.tagline && (
+          <p className="mt-2 text-xs uppercase tracking-wide opacity-60" style={{ color: theme.text }}>
+            {theme.tagline}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="-mx-4 mb-6 px-4 pb-1 pt-4"
+    >
+      <div
+        className="rounded-2xl px-5 py-6 text-center shadow-lg"
+        style={{ backgroundColor: theme.primary }}
+      >
+        <p className="text-xs font-semibold uppercase tracking-wide text-white/80">{name}</p>
+        <h1 className="mt-1 text-2xl font-extrabold text-white">{label}</h1>
+        {theme.tagline && <p className="mt-1 text-sm text-white/90">{theme.tagline}</p>}
+      </div>
+    </div>
+  );
+}
+
+function CategoryTitle({ theme, layout, name }: { theme: MenuTheme | null; layout: MenuLayout; name: string }) {
+  if (!theme) {
+    return <h2 className="mb-3 text-lg font-semibold" style={{ color: "#18181b" }}>{name}</h2>;
+  }
+
+  if (layout === "elegant") {
+    return (
+      <div className="mb-3 flex flex-col items-center gap-1.5">
+        <h2 className="text-lg font-semibold" style={{ color: theme.primary }}>
+          {name}
+        </h2>
+        <span className="h-px w-10" style={{ backgroundColor: theme.accent }} />
+      </div>
+    );
+  }
+
+  if (layout === "minimal") {
+    return (
+      <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.15em]" style={{ color: theme.secondary }}>
+        {name}
+      </h2>
+    );
+  }
+
+  return (
+    <h2
+      className="mb-3 border-l-4 pl-3 text-lg font-bold"
+      style={{ borderColor: theme.accent, color: theme.primary }}
+    >
+      {name}
+    </h2>
+  );
+}
+
 function MenuItemRow({
   item,
   currency,
@@ -406,6 +485,7 @@ function MenuItemRow({
   onAdd,
   onRemove,
   theme,
+  layout,
 }: {
   item: MenuItem;
   currency: string;
@@ -413,16 +493,29 @@ function MenuItemRow({
   onAdd: () => void;
   onRemove: () => void;
   theme: MenuTheme | null;
+  layout: MenuLayout;
 }) {
+  const isMinimal = theme && layout === "minimal";
+  const isElegant = theme && layout === "elegant";
+
+  const containerClass = !theme
+    ? "flex items-start justify-between gap-3 rounded-lg border p-3"
+    : isMinimal
+    ? "flex items-start justify-between gap-3 border-b pb-3"
+    : isElegant
+    ? "flex items-start justify-between gap-3 rounded-2xl border p-4 shadow-sm"
+    : "flex items-start justify-between gap-3 rounded-xl p-3 shadow-md";
+
+  const containerStyle = !theme
+    ? { backgroundColor: "#ffffff", borderColor: "#e4e4e7" }
+    : isMinimal
+    ? { borderColor: theme.secondary, color: theme.text }
+    : isElegant
+    ? { backgroundColor: theme.cardBackground, borderColor: theme.secondary, color: theme.text }
+    : { backgroundColor: theme.cardBackground, color: theme.text };
+
   return (
-    <div
-      className="flex items-start justify-between gap-3 rounded-lg border p-3"
-      style={
-        theme
-          ? { backgroundColor: theme.cardBackground, borderColor: theme.secondary, color: theme.text }
-          : { backgroundColor: "#ffffff", borderColor: "#e4e4e7" }
-      }
-    >
+    <div className={containerClass} style={containerStyle}>
       <div className="flex-1">
         <p className="font-medium" style={theme ? { color: theme.text } : { color: "#18181b" }}>
           {item.name}
@@ -433,9 +526,18 @@ function MenuItemRow({
         {item.allergens && item.allergens.length > 0 && (
           <p className="mt-1 text-xs text-amber-600">Alérgenos: {item.allergens.join(", ")}</p>
         )}
-        <p className="mt-1 text-sm font-medium" style={theme ? { color: theme.accent } : { color: "#18181b" }}>
-          {formatPrice(item.price, currency)}
-        </p>
+        {theme && layout === "modern" ? (
+          <span
+            className="mt-1.5 inline-block rounded-full px-2 py-0.5 text-xs font-semibold text-white"
+            style={{ backgroundColor: theme.accent }}
+          >
+            {formatPrice(item.price, currency)}
+          </span>
+        ) : (
+          <p className="mt-1 text-sm font-medium" style={theme ? { color: theme.accent } : { color: "#18181b" }}>
+            {formatPrice(item.price, currency)}
+          </p>
+        )}
       </div>
       <div className="flex items-center gap-2">
         {quantity > 0 && (

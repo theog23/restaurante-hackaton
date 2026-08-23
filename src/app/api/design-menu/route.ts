@@ -21,16 +21,21 @@ Responde ÚNICAMENTE con un objeto JSON válido, sin markdown, sin texto fuera d
   "text": "#rrggbb",
   "accent": "#rrggbb",
   "fontFamily": "string",
-  "tagline": "string"
+  "tagline": "string",
+  "layout": "elegant" | "modern" | "minimal"
 }
 
 Reglas:
 - Todos los colores en formato hexadecimal "#rrggbb".
 - "text" debe tener buen contraste sobre "background" y "cardBackground" (piensa en legibilidad real, no solo estética).
-- "primary" se usa para botones y acentos principales; debe contrastar bien con blanco.
+- "primary" se usa para botones, encabezados y acentos principales; debe contrastar bien con blanco.
 - "fontFamily" debe ser una lista de fuentes CSS separadas por coma, usando SOLO fuentes de sistema/web-safe (ej. Georgia, "Times New Roman", Helvetica, Arial, "Trebuchet MS", Verdana, ui-serif, ui-sans-serif) — nunca fuentes que requieran internet.
 - "tagline" es una frase corta (máximo 6 palabras) que capture la identidad del restaurante, en español.
-- El estilo debe reflejar coherentemente el contexto dado, no un estilo genérico.`;
+- "layout" define la ESTRUCTURA visual completa del menú (no solo colores) — elige EXACTAMENTE una de estas tres opciones, la que mejor encaje con el ambiente descrito:
+  - "elegant": para restaurantes íntimos, de alta cocina, clásicos o sofisticados. Encabezado con degradado suave a todo lo ancho, tipografía serif, tarjetas redondeadas con sombra suave y bastante espacio en blanco.
+  - "modern": para restaurantes trendy, bistros, fusión, casual-chic. Encabezado en bloque de color sólido, tarjetas con sombra marcada y esquinas redondeadas, categorías con barra de color lateral, tipografía sans-serif con peso fuerte.
+  - "minimal": para cafeterías, comida saludable, brunch, espacios austeros o minimalistas. Sin fondo de color en el encabezado, mucho blanco, líneas finas en vez de tarjetas, categorías en mayúsculas con letras espaciadas, tipografía ligera.
+- El estilo (colores, tipografía, layout) debe reflejar coherentemente el contexto dado, no un resultado genérico — dos restaurantes con ambientes distintos deben producir menús que se vean claramente distintos entre sí.`;
 
 export async function POST(request: Request) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
