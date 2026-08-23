@@ -79,7 +79,7 @@ export default function VirtualWaiter({ restaurantId, onAddToCart }: Props) {
   }, []);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [messages, loading]);
 
   function startListening() {
@@ -142,7 +142,7 @@ export default function VirtualWaiter({ restaurantId, onAddToCart }: Props) {
       </div>
 
       {messages.length > 0 && (
-        <div className="mt-3 flex flex-col gap-2">
+        <div className="mt-3 flex max-h-[420px] flex-col gap-2 overflow-y-auto scroll-smooth">
           {messages.map((m, i) => (
             <div
               key={i}
